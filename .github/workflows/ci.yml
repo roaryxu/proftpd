@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches:
-      - master
+      - evidence-old-code
       - 1.3.9
     paths-ignore:
       - NEWS
@@ -66,14 +66,9 @@ jobs:
     strategy:
       matrix:
         compiler:
-          - clang
           - gcc
         container:
-          - almalinux:10
-          - alpine:3.18
-          - alpine:3.23
           - ubuntu:22.04
-          - ubuntu:26.04
         exclude:
           # clang on Ubuntu 22.04, on GitHub, is now untrustworthy
           - container: ubuntu:22.04

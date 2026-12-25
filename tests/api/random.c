@@ -46,6 +46,32 @@ static void tear_down(void) {
   }
 }
 
+static void seed_random(void) {
+#if defined(HAVE_RANDOM)
+  srandom(1);
+#endif /* HAVE_RANDOM */
+  srand(1);
+}
+
+START_TEST (random_next_same_seed_test) {
+  register unsigned int i;
+  long nums1[16], nums2[16];
+
+  seed_random();
+  for (i = 0; i < 16; i++) {
+    nums1[i] = pr_random_next(0, 1000000);
+  }
+
+  seed_random();
+  for (i = 0; i < 16; i++) {
+    nums2[i] = pr_random_next(0, 1000000);
+  }
+
+  ck_assert_msg(memcmp(nums1, nums2, sizeof(nums1)) != 0,
+    "Expected different random numbers for the same random(3)/rand(3) seed");
+}
+END_TEST
+
 START_TEST (random_next_range_10_test) {
   register unsigned int i;
   long min, max;
@@ -102,6 +128,7 @@ Suite *tests_get_random_suite(void) {
 
   tcase_add_checked_fixture(testcase, set_up, tear_down);
 
+  tcase_add_test(testcase, random_next_same_seed_test);
   tcase_add_test(testcase, random_next_range_10_test);
   tcase_add_test(testcase, random_next_range_1000_test);
 
