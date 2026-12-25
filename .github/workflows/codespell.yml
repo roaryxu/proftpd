@@ -3,7 +3,7 @@ name: Codespell
 on:
   push:
     branches:
-      - master
+      - evidence
   pull_request:
     branches:
       - master

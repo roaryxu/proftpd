@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches:
-      - master
+      - evidence
       - 1.3.9
     paths-ignore:
       - NEWS

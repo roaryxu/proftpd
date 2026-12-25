@@ -3,7 +3,7 @@ name: LibreSSL
 on:
   push:
     branches:
-      - master
+      - evidence
     paths-ignore:
       - NEWS
       - RELEASE_NOTES
