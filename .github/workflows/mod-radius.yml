@@ -1,0 +1,71 @@
+name: mod_radius integration tests
+
+on:
+  push:
+    branches: [ test-radius-3 ]
+
+permissions:
+  contents: read
+
+jobs:
+  radius:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: 30
+    continue-on-error: true  # no failure mail, the result of each job is still shown
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [ with the change, master ]
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      TZ: America/Los_Angeles
+    steps:
+    - name: Install packages
+      run: |
+        apt-get update -qq
+        apt-get install -y --no-install-recommends build-essential ca-certificates freeradius \
+          freeradius-utils git libcrypt1 libssl-dev libtest-unit-perl openssl perl tzdata
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 3
+    - name: Take mod_radius from master
+      if: matrix.name == 'master'
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        git checkout HEAD~2 -- contrib/mod_radius.c
+        git diff --stat HEAD~1 -- contrib
+    - name: Build
+      run: |
+        ./configure --disable-ipv6 --enable-ctrls --enable-openssl --with-modules=mod_radius
+        make -j"$(nproc)"
+        make install
+        /usr/local/sbin/proftpd -V | grep -i openssl
+    - name: Start FreeRADIUS
+      run: |
+        users=/etc/freeradius/3.0/mods-config/files/authorize
+        printf 'proftpd Cleartext-Password := "test"\n\n' | cat - $users > /tmp/users
+        cat /tmp/users > $users
+        setsid nohup freeradius -X > /tmp/freeradius.log 2>&1 < /dev/null &
+        for i in $(seq 30); do grep -q 'Ready to process requests' /tmp/freeradius.log && break; sleep 1; done
+        radtest proftpd test 127.0.0.1 0 testing123
+    - name: Run the tests
+      env:
+        PROFTPD_TEST_BIN: /usr/local/sbin/proftpd
+        PROFTPD_TEST_CI: github
+        PROFTPD_TEST_PATH: /usr/local/bin
+        RADIUS_USER: proftpd
+        RADIUS_PASSWD: test
+        RADIUS_SERVER: 127.0.0.1
+      run: |
+        export PROFTPD_TEST_DIR="$GITHUB_WORKSPACE/tests"
+        mkdir -p /home/proftpd && chown 1001:1001 /home/proftpd  # radius_userinfo_var_u logs in there
+        cd tests
+        # mod_radius.pm does not compile without this line since f256af9
+        sed -i 's/^  my \$skipped_tests = {};$/&\n\n  my @tests = testsuite_get_runnable_tests($TESTS);/' t/lib/ProFTPD/Tests/Modules/mod_radius.pm
+        perl -Ilib -It/lib -c t/lib/ProFTPD/Tests/Modules/mod_radius.pm
+        perl tests.pl t/modules/mod_radius.t
+    - name: What the RADIUS server saw
+      if: always()
+      run: grep -E 'Received|Sent|Invalid|ropping' /tmp/freeradius.log | head -60
